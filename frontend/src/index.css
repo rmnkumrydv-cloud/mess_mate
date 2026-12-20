@@ -1,0 +1,81 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/anek-devanagari/wght.css';
+
+/* The look comes from the mess itself: a wall painted pale above and enamel green
+   below, haldi yellow for the one thing to press, and pink meal-coupon paper. */
+@theme {
+  --font-sans: 'Anek Devanagari Variable', system-ui, sans-serif;
+
+  --color-wall: #e7f0eb;
+  --color-wall-line: #c3d4cb;
+  --color-enamel: #17564c;
+  --color-enamel-deep: #0d3b34;
+  --color-ink: #12241f;
+  --color-ink-soft: #48605a;
+  --color-haldi: #f5b428;
+  --color-haldi-deep: #de9c0c;
+  --color-coupon: #f8cdd3;
+  --color-coupon-line: #c98690;
+  --color-mirchi: #ad2317;
+  --color-mirchi-pale: #fbe5e1;
+}
+
+@layer base {
+  html {
+    background: var(--color-wall);
+    color: var(--color-ink);
+    font-size: 106.25%;
+    line-height: 1.5;
+  }
+  /* This font leaves room below the line for Hindi vowel signs, so Latin labels sit
+     high in a button unless nudged down. */
+  button {
+    padding-top: 0.2em;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-haldi-deep);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(13 59 52 / 0.55);
+  }
+}
+
+@utility on-enamel {
+  &:focus-visible,
+  & :focus-visible {
+    outline-color: white;
+  }
+}
+
+/* Torn-off coupon: a row of half-circle bites along the top edge. */
+@utility coupon-edge {
+  --bite: 6px;
+  mask:
+    radial-gradient(var(--bite) at 50% 0, transparent 98%, black) 50% 0 / calc(var(--bite) * 3) 51% repeat-x,
+    linear-gradient(black 0 0) 0 100% / 100% 50% no-repeat;
+}
+
+/* Movement only while the mic is really open. */
+@utility mic-live {
+  animation: mic-live 1.4s ease-out infinite;
+}
+@keyframes mic-live {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.55);
+  }
+  to {
+    box-shadow: 0 0 0 1.1rem rgb(255 255 255 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-live {
+    animation: none;
+    box-shadow: 0 0 0 0.35rem rgb(255 255 255 / 0.55);
+  }
+}
