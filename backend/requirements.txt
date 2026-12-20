@@ -4,5 +4,7 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 SQLAlchemy==2.1.10
 groq==1.7.0
+# Only used when DATABASE_URL points to PostgreSQL, as it does when deployed.
+psycopg[binary]==3.3.10
 # Time zone data for Asia/Kolkata on Windows, which ships without it.
 tzdata==2026.6

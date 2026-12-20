@@ -3,8 +3,6 @@
 from app.api.errors import error_response
 
 
-
-
 class BodyLimitMiddleware:
     def __init__(self, app, max_bytes: int):
         self.app = app

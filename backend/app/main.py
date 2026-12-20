@@ -1,6 +1,7 @@
 """Builds the FastAPI app. Start it with: uvicorn app.main:app --reload"""
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -12,7 +13,8 @@ from app.api import admin, student
 from app.api.body_limit import BodyLimitMiddleware
 from app.api.errors import install_error_handlers
 from app.config import FRONTEND_DIST, get_settings
-from app.database.session import init_db
+from app.database.session import get_session_factory, init_db
+from app.seed import seed
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 # httpx logs every provider URL at INFO. Not secret, but noise.
@@ -22,8 +24,15 @@ log = logging.getLogger("messmate")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
     settings = get_settings()
+    if os.environ.get("RENDER") and settings.database_url.startswith("sqlite"):
+        # Render wipes its disk on every restart. Better not to start than to accept
+        # complaints and lose them.
+        raise RuntimeError("Set DATABASE_URL to a PostgreSQL address. See docs/DEPLOY.md.")
+    init_db()
+    if settings.seed_demo_data:
+        with get_session_factory()() as db:
+            log.info("Demo data: %s", seed(db))
     if not settings.llm_configured:
         log.warning("GROQ_API_KEY is not set. Chat will return a setup error.")
     if settings.admin_token is None:

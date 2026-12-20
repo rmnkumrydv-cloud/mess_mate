@@ -4,12 +4,13 @@ import logging
 from datetime import date as Date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.agent.orchestrator import Agent
 from app.api.deps import Db, get_llm_factory
+from app.api.rate_limit import count_chat, count_wrong_ticket
 from app.config import get_settings, local_today
 from app.schemas.api import (
     ChatRequest,
@@ -21,6 +22,7 @@ from app.schemas.api import (
 )
 from app.agent.tools import public_view
 from app.services import complaint_service, menu_service
+from app.services.errors import NotFound
 
 log = logging.getLogger("messmate.api")
 router = APIRouter(prefix="/api", tags=["student"])
@@ -63,11 +65,16 @@ def menu_for_date(db: Db, date: Annotated[Date, Query()]) -> MenuResponse:
     return _menu_response(db, date)
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(count_chat)])
 def chat(request: ChatRequest, db: Db, get_llm=Depends(get_llm_factory)) -> ChatResponse:
     return Agent(db, get_llm).handle(request)
 
 
 @router.get("/complaints/{ticket_code}")
-def complaint_status(ticket_code: str, db: Db) -> ComplaintPublic:
-    return public_view(db, complaint_service.get_by_ticket(db, ticket_code[:60]))
+def complaint_status(ticket_code: str, db: Db, http: Request) -> ComplaintPublic:
+    try:
+        complaint = complaint_service.get_by_ticket(db, ticket_code[:60])
+    except NotFound:
+        count_wrong_ticket(http)  # slows down anyone trying codes one after another
+        raise
+    return public_view(db, complaint)

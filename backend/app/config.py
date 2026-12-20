@@ -27,10 +27,15 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./messmate.db"
     cors_origins: str = "http://localhost:5173"
 
+    # Fill in demo data at every start. Useful for a public demo, because a free host
+    # restarts often and the menu must exist for today. Never overwrites a saved menu.
+    seed_demo_data: bool = False
+
     llm_timeout_seconds: float = 15
     max_request_bytes: int = 64 * 1024
     max_history_turns: int = 10
     draft_ttl_minutes: int = 15
+    chat_requests_per_minute: int = 30  # per address; a hostel may share one
 
     @property
     def cors_origin_list(self) -> list[str]:

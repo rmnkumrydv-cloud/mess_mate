@@ -13,6 +13,16 @@ from app.models.tables import Base
 
 def make_engine(database_url: str) -> Engine:
     url = make_url(database_url)
+    if url.get_backend_name() in ("postgresql", "postgres"):
+        return create_engine(
+            # Hosts hand out "postgres://" or "postgresql://". Both mean this driver.
+            url.set(drivername="postgresql+psycopg"),
+            # A hosted database sleeps and drops idle connections. Check before use.
+            pool_pre_ping=True,
+            # Connection poolers in front of PostgreSQL do not keep prepared statements.
+            connect_args={"prepare_threshold": None, "connect_timeout": 15},
+        )
+
     connect_args = {}
     if url.get_backend_name() == "sqlite":
         connect_args = {"check_same_thread": False, "timeout": 10}
@@ -62,7 +72,7 @@ def _upgrade(engine: Engine) -> None:
         if "drafts" in tables:
             rules = " ".join(c["sqltext"] for c in inspector.get_check_constraints("drafts"))
             if "praise" not in rules:
-                # SQLite cannot edit a CHECK. Drafts only matter for a few minutes, so
+                # Changing a CHECK is not possible in SQLite. Drafts only matter for a few minutes, so
                 # dropping the table loses at most a question nobody has answered yet.
                 connection.execute(text("DROP TABLE drafts"))
 

@@ -31,6 +31,11 @@ class AdminNotConfigured(AppError):
     code = "admin_not_configured"
 
 
+class TooManyRequests(AppError):
+    status_code = 429
+    code = "too_many_requests"
+
+
 class LLMNotConfigured(AppError):
     status_code = 503
     code = "llm_not_configured"

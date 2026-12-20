@@ -4,20 +4,37 @@ The real messmate.db and the real Groq API are never touched.
 """
 
 import json
+import os
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app import config
 from app.agent.llm_client import LLMReply, ToolCall
-from app.api import deps
+from app.api import deps, rate_limit
 from app.database import session as db_session
 
 ADMIN = {"Authorization": "Bearer test-admin-token"}
 SESSION = "test-session-1"
 
 
+def empty_database(tmp_path) -> str:
+    """SQLite by default. Set TEST_DATABASE_URL to run everything on PostgreSQL, using
+    a database whose contents may be deleted."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        return f"sqlite:///{tmp_path / 'test.db'}"
+    engine = db_session.make_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+    return url
+
+
 def clear_caches():
+    rate_limit.reset()
     config.get_settings.cache_clear()
     deps._groq_client.cache_clear()
     db_session.get_engine.cache_clear()
@@ -27,7 +44,7 @@ def clear_caches():
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setitem(config.Settings.model_config, "env_file", None)  # ignore backend/.env
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("DATABASE_URL", empty_database(tmp_path))
     monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     clear_caches()

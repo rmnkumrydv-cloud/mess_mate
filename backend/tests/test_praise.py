@@ -119,7 +119,7 @@ def test_drafts_table_from_version_two_is_replaced(client, chat, llm, db):
             text(
                 "CREATE TABLE drafts (id INTEGER PRIMARY KEY, session_id VARCHAR(64), "
                 "kind VARCHAR(20), payload JSON, state VARCHAR(20), confirm_message_id VARCHAR(64), "
-                "result_id INTEGER, created_at DATETIME, "
+                "result_id INTEGER, created_at TIMESTAMP, "
                 "CONSTRAINT valid_kind CHECK (kind IN ('complaint', 'suggestion')))"
             )
         )
