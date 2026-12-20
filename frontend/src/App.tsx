@@ -1,8 +1,15 @@
 import { AdminPage } from './pages/AdminPage'
+import { KitchenPage } from './pages/KitchenPage'
 import { StudentPage } from './pages/StudentPage'
 
-// Two pages with no links between them, so a router library would add nothing.
+// Three separate pages for three kinds of people, so a router would add nothing.
 export function App() {
-  const isAdmin = window.location.pathname.replace(/\/+$/, '') === '/admin'
-  return isAdmin ? <AdminPage /> : <StudentPage />
+  switch (window.location.pathname.replace(/\/+$/, '')) {
+    case '/admin':
+      return <AdminPage />
+    case '/kitchen':
+      return <KitchenPage />
+    default:
+      return <StudentPage />
+  }
 }

@@ -1,23 +1,52 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/anek-devanagari/wght.css';
 
-/* The look comes from the mess itself: a wall painted pale above and enamel green
-   below, haldi yellow for the one thing to press, and pink meal-coupon paper. */
+/* Hand-painted Indian trucks and mess steel: one loud colour for each meal, yellow on all
+   of them, and red kept for warnings. The colours are here and only here. The tab icon
+   (public/favicon.svg) repeats two of them. */
 @theme {
   --font-sans: 'Anek Devanagari Variable', system-ui, sans-serif;
 
-  --color-wall: #e7f0eb;
-  --color-wall-line: #c3d4cb;
-  --color-enamel: #17564c;
-  --color-enamel-deep: #0d3b34;
-  --color-ink: #12241f;
-  --color-ink-soft: #48605a;
-  --color-haldi: #f5b428;
-  --color-haldi-deep: #de9c0c;
-  --color-coupon: #f8cdd3;
-  --color-coupon-line: #c98690;
-  --color-mirchi: #ad2317;
-  --color-mirchi-pale: #fbe5e1;
+  /* Dinner: night violet. Also the fallback. */
+  --color-enamel: #41189c;
+  --color-enamel-deep: #290c6b;
+  --color-enamel-soft: #d9c9ff;
+  --color-enamel-ray: #4b20ad;
+  --color-wall: #f3eefc;
+  --color-wall-line: #d8cdef;
+  --color-ink: #1d1038;
+  --color-ink-soft: #574a75;
+
+  --color-haldi: #ffc21f;
+  --color-haldi-deep: #eaa300;
+  --color-coupon: #ffe69a;
+  --color-coupon-line: #b08c2e;
+  --color-mirchi: #b3160f;
+  --color-mirchi-pale: #ffe7e2;
+}
+
+/* Breakfast: rani pink. */
+[data-meal='breakfast'] {
+  --color-enamel: #bd0f5d;
+  --color-enamel-deep: #86073f;
+  --color-enamel-soft: #ffe9f2;
+  --color-enamel-ray: #ca1a69;
+  --color-wall: #fdeff5;
+  --color-wall-line: #f0cddc;
+  --color-ink: #32091c;
+  --color-ink-soft: #71465a;
+}
+
+/* Lunch: peacock. */
+[data-meal='lunch'] {
+  --color-enamel: #00677d;
+  --color-enamel-deep: #004354;
+  --color-enamel-soft: #d8f6fb;
+  --color-enamel-ray: #00738b;
+  --color-wall: #e9f6f8;
+  --color-wall-line: #bfdfe5;
+  --color-ink: #05272f;
+  --color-ink-soft: #3d626b;
 }
 
 @layer base {
@@ -42,7 +71,7 @@
     outline-offset: 2px;
   }
   dialog::backdrop {
-    background: rgb(13 59 52 / 0.55);
+    background: rgb(20 8 40 / 0.6);
   }
 }
 
@@ -61,21 +90,123 @@
     linear-gradient(black 0 0) 0 100% / 100% 50% no-repeat;
 }
 
-/* Movement only while the mic is really open. */
-@utility mic-live {
-  animation: mic-live 1.4s ease-out infinite;
+/* Older messages fade out under the header instead of being cut off. */
+@utility fade-top {
+  mask-image: linear-gradient(transparent, black 1.4rem);
 }
-@keyframes mic-live {
+
+/* A new coupon feeds out from the top, as if printed. */
+@utility print-out {
+  animation: print-out 0.7s steps(14) both;
+}
+@keyframes print-out {
   from {
-    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.55);
+    clip-path: inset(0 0 100% 0);
   }
   to {
-    box-shadow: 0 0 0 1.1rem rgb(255 255 255 / 0);
+    clip-path: inset(0);
   }
 }
+
+/* The bowl: brushed steel, with a lip that catches the light. */
+@utility steel {
+  background: conic-gradient(
+    from 210deg,
+    #8e99ab, #f5f8fd 9%, #b3bccb 19%, #7e899c 31%, #dfe5ef 42%, #a2acbd 55%, #fafcff 64%, #929dae 76%,
+    #c8d0dd 88%, #8e99ab
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.5),
+    0 0.9rem 1.6rem -0.3rem rgb(10 2 20 / 0.55);
+}
+
+/* Small bowls on the plate sit lower and lighter. */
+@utility steel-small {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.6),
+    0 0.2rem 0.45rem rgb(20 16 40 / 0.45);
+}
+
+/* The thali: a pressed-steel plate with a raised rim. */
+@utility plate {
+  background:
+    radial-gradient(circle, transparent 63.5%, rgb(60 66 90 / 0.28) 64.5%, rgb(255 255 255 / 0.85) 66%, transparent 67.5%),
+    radial-gradient(circle at 34% 26%, #ffffff, #e6eaf2 38%, #cbd2df 72%, #b4bccb);
+  box-shadow:
+    inset 0 0 0 3px rgb(255 255 255 / 0.75),
+    inset 0 0 0 4px rgb(90 98 124 / 0.35),
+    0 1.2rem 2.2rem -0.4rem rgb(10 2 20 / 0.6);
+
+  /* Painted sun rays behind it, as on the back of a truck. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -75%;
+    z-index: -1;
+    background: repeating-conic-gradient(var(--color-enamel-ray) 0 7.5deg, transparent 7.5deg 15deg);
+    mask-image: radial-gradient(circle, black 30%, transparent 68%);
+  }
+}
+
+/* Dishes are put down one after another. */
+@utility dish {
+  animation: serve 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+@keyframes serve {
+  from {
+    opacity: 0;
+    transform: translateY(-1.2rem) scale(1.25);
+  }
+}
+
+/* A band of truck-art petals and triangles. One tile, repeated. */
+@utility painted-band {
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='14'%3E%3Cpath fill='%23ffc21f' d='M0 0h56v14H0z'/%3E%3Cpath fill='%23e0245e' d='M0 14 14 0l14 14z'/%3E%3Cpath fill='%2300a3b4' d='m28 14 14-14 14 14z'/%3E%3Ccircle cx='14' cy='9' r='2.4' fill='%23fff'/%3E%3Ccircle cx='42' cy='9' r='2.4' fill='%23fff'/%3E%3Ccircle cx='28' cy='3.6' r='2' fill='%23b3160f'/%3E%3Ccircle cx='0' cy='3.6' r='2' fill='%23b3160f'/%3E%3Ccircle cx='56' cy='3.6' r='2' fill='%23b3160f'/%3E%3C/svg%3E")
+    repeat-x center;
+}
+
+.marigold {
+  position: absolute;
+  top: -3rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #b86a00 0 10%, transparent 11%),
+    repeating-conic-gradient(#ffd23e 0 12deg, #f0a400 12deg 24deg);
+  mask: radial-gradient(circle, black 58%, transparent 60%),
+    repeating-conic-gradient(black 0 24deg, transparent 24deg 36deg);
+  animation: fall linear both;
+}
+.marigold-orange {
+  background:
+    radial-gradient(circle, #8f2d00 0 10%, transparent 11%),
+    repeating-conic-gradient(#ff8a1f 0 12deg, #e85d04 12deg 24deg);
+}
+@keyframes fall {
+  to {
+    transform: translate(var(--drift), 112dvh) rotate(540deg);
+  }
+}
+
+/* The pause before sending. */
+.countdown {
+  stroke-dasharray: 1;
+  animation: countdown linear both;
+}
+@keyframes countdown {
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .mic-live {
+  .print-out,
+  .dish,
+  .countdown {
     animation: none;
-    box-shadow: 0 0 0 0.35rem rgb(255 255 255 / 0.55);
+  }
+  .marigold {
+    display: none;
   }
 }

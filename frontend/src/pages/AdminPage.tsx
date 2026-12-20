@@ -1,52 +1,47 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Complaints } from '../components/admin/Complaints'
+import { Issues } from '../components/admin/Issues'
 import { LoginForm } from '../components/admin/LoginForm'
 import { MenuEditor } from '../components/admin/MenuEditor'
 import { Suggestions } from '../components/admin/Suggestions'
+import { useAdminToken } from '../hooks/useAdminToken'
 import { adminApi, ApiError } from '../services/api'
-import { loadTab, saveTab } from '../services/storage'
-import type { ComplaintAdmin, Overview, SuggestionAdmin } from '../types/api'
+import type { ComplaintAdmin, IssuesResponse, Overview, SuggestionAdmin } from '../types/api'
 
 const REFRESH_MS = 15_000
-const TOKEN_KEY = 'messmate.admin'
 
 export function AdminPage() {
-  // Tab storage, so closing the tab signs the admin out.
-  const [token, setToken] = useState(() => loadTab(TOKEN_KEY, ''))
+  const [token, setToken] = useAdminToken()
 
   useEffect(() => {
     document.title = 'MessMate admin'
   }, [])
 
-  const changeToken = useCallback((next: string) => {
-    saveTab(TOKEN_KEY, next)
-    setToken(next)
-  }, [])
-
-  if (!token) return <LoginForm onLogin={changeToken} />
-  return <Dashboard token={token} onSignOut={() => changeToken('')} />
+  if (!token) return <LoginForm title="MessMate admin" onLogin={setToken} />
+  return <Dashboard token={token} onSignOut={() => setToken('')} />
 }
 
 interface Data {
   overview: Overview
+  issues: IssuesResponse
   complaints: ComplaintAdmin[]
   suggestions: SuggestionAdmin[]
 }
 
-type Tab = 'complaints' | 'menu' | 'suggestions'
+type Tab = 'issues' | 'complaints' | 'menu' | 'suggestions'
 
 function Dashboard({ token, onSignOut }: { token: string; onSignOut: () => void }) {
   const api = useMemo(() => adminApi(token), [token])
-  const [tab, setTab] = useState<Tab>('complaints')
+  const [tab, setTab] = useState<Tab>('issues')
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [loading, setLoading] = useState(false)
 
   const load = useCallback(
     () =>
-      Promise.all([api.overview(), api.complaints(), api.suggestions()]).then(
-        ([overview, complaints, suggestions]) => {
-          setData({ overview, complaints, suggestions })
+      Promise.all([api.overview(), api.issues(), api.complaints(), api.suggestions()]).then(
+        ([overview, issues, complaints, suggestions]) => {
+          setData({ overview, issues, complaints, suggestions })
           setError(null)
         },
         (problem) =>
@@ -72,6 +67,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: () => void 
   }, [load])
 
   const tabs: [Tab, string][] = [
+    ['issues', 'Issues'],
     ['complaints', 'Complaints'],
     ['menu', 'Menus'],
     ['suggestions', data ? `Suggestions (${data.overview.total_suggestions})` : 'Suggestions'],
@@ -79,10 +75,16 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: () => void 
 
   return (
     <div className="min-h-dvh">
-      <header className="on-enamel border-b-[6px] border-enamel-deep bg-enamel text-white">
+      <header className="on-enamel bg-enamel text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 pt-3">
           <h1 className="text-2xl font-extrabold tracking-tight">MessMate admin</h1>
           <div className="flex gap-1">
+            <a
+              href="/kitchen"
+              className="inline-flex min-h-11 items-center rounded-md px-3 pt-0.5 hover:bg-enamel-deep"
+            >
+              Kitchen mode
+            </a>
             <button
               type="button"
               onClick={refresh}
@@ -113,6 +115,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: () => void 
             ))}
           </nav>
         </div>
+        <div className="painted-band" />
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
@@ -132,6 +135,8 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: () => void 
           <MenuEditor api={api} />
         ) : !data ? (
           !error && <p>Loading…</p>
+        ) : tab === 'issues' ? (
+          <Issues api={api} data={data.issues} onChanged={load} />
         ) : tab === 'complaints' ? (
           <Complaints
             api={api}

@@ -47,6 +47,17 @@ export const SoundOffIcon = (p: Props) => (
     <path d="m16 9.5 5 5M21 9.5l-5 5" />
   </Icon>
 )
+export const KeyboardIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M7 10h.01M11 10h.01M15 10h.01M17 14h.01M7 14h6" />
+  </Icon>
+)
+export const TurnsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 11a7 7 0 0 1 12.5-3.5L19 10M19 5v5h-5M20 13a7 7 0 0 1-12.5 3.5L5 14M5 19v-5h5" />
+  </Icon>
+)
 export const ClearIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" />

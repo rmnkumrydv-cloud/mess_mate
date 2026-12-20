@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { adminApi, ApiError } from '../../services/api'
 
-export function LoginForm({ onLogin }: { onLogin: (token: string) => void }) {
+interface Props {
+  title: string
+  onLogin: (token: string) => void
+}
+
+export function LoginForm({ title, onLogin }: Props) {
   const [token, setToken] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -21,7 +26,7 @@ export function LoginForm({ onLogin }: { onLogin: (token: string) => void }) {
 
   return (
     <main className="mx-auto w-full max-w-sm px-4 pt-[18vh]">
-      <h1 className="text-3xl font-bold">MessMate admin</h1>
+      <h1 className="text-3xl font-bold">{title}</h1>
       <form onSubmit={submit} className="mt-6">
         <label htmlFor="token" className="mb-1 block">
           Admin token
@@ -45,7 +50,7 @@ export function LoginForm({ onLogin }: { onLogin: (token: string) => void }) {
           disabled={checking || !token.trim()}
           className="mt-4 min-h-12 w-full rounded-md bg-enamel font-semibold text-white hover:bg-enamel-deep disabled:opacity-60"
         >
-          {checking ? 'Checking…' : 'Open dashboard'}
+          {checking ? 'Checking…' : 'Sign in'}
         </button>
       </form>
     </main>

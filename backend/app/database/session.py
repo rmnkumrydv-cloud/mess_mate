@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from functools import lru_cache
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -44,7 +44,27 @@ def get_session_factory() -> sessionmaker[Session]:
 
 def init_db() -> None:
     """Create any missing tables. Existing tables and rows are left alone."""
-    Base.metadata.create_all(get_engine())
+    engine = get_engine()
+    _upgrade(engine)
+    Base.metadata.create_all(engine)
+
+
+def _upgrade(engine: Engine) -> None:
+    """create_all adds missing tables but never changes one, so databases made by
+    earlier versions need these two steps. More than this would call for Alembic."""
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    with engine.begin() as connection:
+        if "complaints" in tables:
+            columns = {column["name"] for column in inspector.get_columns("complaints")}
+            if "dish" not in columns:
+                connection.execute(text("ALTER TABLE complaints ADD COLUMN dish VARCHAR(80)"))
+        if "drafts" in tables:
+            rules = " ".join(c["sqltext"] for c in inspector.get_check_constraints("drafts"))
+            if "praise" not in rules:
+                # SQLite cannot edit a CHECK. Drafts only matter for a few minutes, so
+                # dropping the table loses at most a question nobody has answered yet.
+                connection.execute(text("DROP TABLE drafts"))
 
 
 def get_db() -> Iterator[Session]:

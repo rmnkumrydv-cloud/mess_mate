@@ -189,7 +189,7 @@ def test_seed_is_labelled_and_safe_to_repeat(client, db):
     put_menu(client, ["Real food"])
     first = seed(db)
     second = seed(db)
-    assert first["menus_added"] == 20 and len(first["tickets"]) == 2  # 7 days x 3, minus ours
+    assert first["menus_added"] == 23 and len(first["tickets"]) == 4  # 8 days x 3, minus ours
     assert second == {"menus_added": 0, "tickets": []}
     meals = {m["meal_type"]: m for m in client.get("/api/menu/today").json()["meals"]}
     assert meals["lunch"]["items"] == ["Real food"] and meals["lunch"]["is_demo"] is False
@@ -207,6 +207,6 @@ def test_data_survives_a_restart(client, file_complaint):
     with get_session_factory()() as fresh:
         assert fresh.query(Complaint).one().ticket_code == code
     assert set(inspect(get_engine()).get_table_names()) == {
-        "menus", "complaints", "suggestions", "drafts",
+        "menus", "complaints", "suggestions", "praises", "drafts",
     }  # fmt: skip
     assert days_from_today(0) == local_today()

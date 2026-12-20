@@ -1,10 +1,14 @@
 import type {
+  Briefing,
   ChatRequest,
   ChatResponse,
   ComplaintAdmin,
   ComplaintPublic,
   ComplaintStatus,
   Health,
+  HeardIntent,
+  IssuesResponse,
+  Language,
   MealMenu,
   MealType,
   MenuResponse,
@@ -75,6 +79,17 @@ export function adminApi(adminToken: string) {
     complaints: () => call<ComplaintAdmin[]>('/complaints'),
     updateComplaint: (id: number, body: { status: ComplaintStatus; admin_note: string }) =>
       call<ComplaintAdmin>(`/complaints/${id}`, 'PATCH', body),
+    issues: () => call<IssuesResponse>('/issues'),
+    replyToIssue: (body: {
+      complaint_ids: number[]
+      note?: string
+      status: 'in_progress' | 'resolved'
+    }) => call<{ updated: number; people: number }>('/issues/reply', 'POST', body),
+    briefing: (language: Language) => call<Briefing>(`/briefing?language=${language}`),
+    praiseHeard: (ids: number[]) =>
+      call<{ updated: number }>('/praise/heard', 'POST', { ids }),
+    heard: (text: string) =>
+      call<{ intent: HeardIntent }>('/kitchen/heard', 'POST', { text }),
     saveMenu: (body: { menu_date: string; meal_type: MealType; items: string[] }) =>
       call<MealMenu>('/menu', 'PUT', body),
     suggestions: () => call<SuggestionAdmin[]>('/suggestions'),

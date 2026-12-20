@@ -26,7 +26,7 @@ from app.models.enums import (
     SuggestionStatus,
 )
 
-DEMO_SESSION_ID = "demo-seed"
+DEMO_SESSION_PREFIX = "demo-seed"
 
 
 class Base(DeclarativeBase):
@@ -84,6 +84,8 @@ class Complaint(Base):
     category: Mapped[str] = mapped_column(String(30))
     description: Mapped[str] = mapped_column(Text)
     meal_type: Mapped[str | None] = mapped_column(String(20))
+    # A dish from that day's saved menu, or nothing. Never free text.
+    dish: Mapped[str | None] = mapped_column(String(80))
     incident_date: Mapped[date] = mapped_column(Date)
     priority: Mapped[str] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(20), default=ComplaintStatus.NEW)
@@ -95,7 +97,7 @@ class Complaint(Base):
 
     @property
     def is_demo(self) -> bool:
-        return self.session_id == DEMO_SESSION_ID
+        return self.session_id.startswith(DEMO_SESSION_PREFIX)
 
 
 class Suggestion(Base):
@@ -110,7 +112,28 @@ class Suggestion(Base):
 
     @property
     def is_demo(self) -> bool:
-        return self.session_id == DEMO_SESSION_ID
+        return self.session_id.startswith(DEMO_SESSION_PREFIX)
+
+
+class Praise(Base):
+    """Something a student liked. The kitchen hears these before any complaint."""
+
+    __tablename__ = "praises"
+    __table_args__ = (_one_of("meal_type", MealType),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(64), index=True)
+    words: Mapped[str] = mapped_column(Text)
+    dish: Mapped[str | None] = mapped_column(String(80))  # from that day's menu
+    meal_type: Mapped[str | None] = mapped_column(String(20))
+    meal_date: Mapped[date] = mapped_column(Date)
+    # Set once it has been read out, so the same thanks are not repeated every day.
+    heard_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+    @property
+    def is_demo(self) -> bool:
+        return self.session_id.startswith(DEMO_SESSION_PREFIX)
 
 
 class Draft(Base):

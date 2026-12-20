@@ -58,6 +58,7 @@ def _serve_built_frontend(app: FastAPI) -> None:
 
     @app.get("/", include_in_schema=False)
     @app.get("/admin", include_in_schema=False)
+    @app.get("/kitchen", include_in_schema=False)
     def site():
         return FileResponse(index, headers={"Cache-Control": "no-cache"})
 

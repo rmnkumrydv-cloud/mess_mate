@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { markSeen } from '../../hooks/useTicketNews'
 import { api, ApiError } from '../../services/api'
 import { errorText, formatDay, type Copy } from '../../services/copy'
 import type { ComplaintPublic, Language } from '../../types/api'
@@ -20,7 +21,9 @@ export function TicketCard({ ticket: initial, isNew, copy, language }: Props) {
     setChecking(true)
     setErrorCode(null)
     try {
-      setTicket(await api.complaint(ticket.ticket_code))
+      const current = await api.complaint(ticket.ticket_code)
+      setTicket(current)
+      markSeen(current)
     } catch (error) {
       setErrorCode(error instanceof ApiError ? error.code : 'server_error')
     } finally {
@@ -35,9 +38,10 @@ export function TicketCard({ ticket: initial, isNew, copy, language }: Props) {
     [copy.when, formatDay(ticket.incident_date, language)],
   ]
   if (ticket.meal_type) facts.push([copy.meal, copy.meals[ticket.meal_type]])
+  if (ticket.dish) facts.push([copy.dish, ticket.dish])
 
   return (
-    <section aria-label={copy.ticket} className="coupon-edge max-w-md bg-coupon px-5 pt-5 pb-4">
+    <section aria-label={copy.ticket} className={`coupon-edge max-w-md bg-coupon px-5 pt-5 pb-4 text-ink ${isNew ? 'print-out' : ''}`}>
       <h3>{copy.ticket}</h3>
       <p
         translate="no"
@@ -53,6 +57,9 @@ export function TicketCard({ ticket: initial, isNew, copy, language }: Props) {
           </div>
         ))}
       </dl>
+      {ticket.others_reporting > 0 && (
+        <p className="mt-3 font-semibold">{copy.others(ticket.others_reporting)}</p>
+      )}
       {ticket.admin_note && (
         <p className="mt-3 border-t border-coupon-line pt-2">
           <span className="block text-sm">{copy.note}</span>

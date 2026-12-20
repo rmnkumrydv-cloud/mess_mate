@@ -18,7 +18,7 @@ Only things that really happened. Entries in part 1 were found by automated test
 - **What failed:** On a phone-sized screen the read-back appeared, but the Submit button and half of the ticket were behind the mic panel.
 - **How it was detected:** Looking at screenshots. The tests passed, because the test tool scrolls to a button before pressing it.
 - **Root cause:** The mic panel was stuck over the bottom of a scrolling page, so "scroll to the end" stopped underneath it.
-- **Fix attempted:** Only the conversation scrolls now, in its own area above the panel. Tests now check that Submit and the whole ticket are on screen.
+- **Fix attempted:** Only the conversation scrolls now, in its own area. Tests now check that Submit and the whole ticket are on screen.
 - **Did it work:** Yes, at 390 × 844.
 - **Remaining limitation:** On a very short screen, or with the keyboard open, the student still has to scroll.
 
@@ -39,6 +39,42 @@ Only things that really happened. Entries in part 1 were found by automated test
 - **Fix attempted:** Let them wrap. Status and priority were also moved to the front of the table, so they show without scrolling it.
 - **Did it work:** Yes.
 - **Remaining limitation:** The complaint table itself still scrolls sideways on a phone.
+
+### "Insect in the dal" was grouped with "the dal is salty"
+
+- **What failed:** Both were filed as food quality for the same dinner, so they became one issue and the insect was one line among several.
+- **How it was detected:** While looking into a different browser test failure: the admin page showed one issue where there should have been two.
+- **Root cause:** Issues were grouped by date, meal, category and dish. The category is the model's choice, so it cannot be relied on to keep unsafe food apart.
+- **Fix attempted:** Priority, which is decided by rule, is now part of the group.
+- **Did it work:** Yes, and there is a test for it.
+- **Remaining limitation:** A report with no food-safety word and the wrong category is still treated as ordinary.
+
+### A "yes" could have answered the wrong question
+
+- **What failed:** If a student opened today's menu while a complaint was waiting for a yes, a later "yes" would still have submitted it.
+- **How it was detected:** Reading the code while adding announcements from the mess, which would have made it much more likely.
+- **Root cause:** Only the server's own replies repeated the question. Lines added by the page did not.
+- **Fix attempted:** The server now checks that its question was the last thing said, and asks again if not.
+- **Did it work:** Yes, and there is a test for it.
+- **Remaining limitation:** None known.
+
+### The new screen cut things off
+
+- **What failed:** In the first version of the new design, the side buttons hung off a phone screen, the last line of a new ticket was hidden, and the safety alert pushed the issue off the cook's screen.
+- **How it was detected:** The layout tests and screenshots.
+- **Root cause:** The area around the bowl changes size while the conversation scrolls, and the scroll position was not kept.
+- **Fix attempted:** The conversation is now held to the bottom edge, the side buttons sit in the corners beside the bowl, and the alert shrinks to one line while an issue is read.
+- **Did it work:** Yes at the four tested widths.
+- **Remaining limitation:** Very short screens still need scrolling.
+
+### A false "thanks sent" in Hindi slipped through
+
+- **What failed:** If the model claimed in Hindi that the thanks had been sent, the check that should block false claims let it pass.
+- **How it was detected:** A new backend test that makes the model lie.
+- **Root cause:** Letters such as फ़ can be stored as one character or as two. The check was written with one form and the reply used the other. It also missed "भेज दी" without "कर".
+- **Fix attempted:** Replies are converted to one form before checking, and the pattern was widened.
+- **Did it work:** Yes.
+- **Remaining limitation:** The check matches known ways of saying it. A claim worded in an unexpected way could still pass, but the card on screen only ever shows what was really saved.
 
 ## 2. Found with the real model and real people
 

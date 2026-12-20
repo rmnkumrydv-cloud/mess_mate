@@ -19,6 +19,7 @@ from app.schemas.api import (
     MealMenu,
     MenuResponse,
 )
+from app.agent.tools import public_view
 from app.services import complaint_service, menu_service
 
 log = logging.getLogger("messmate.api")
@@ -69,4 +70,4 @@ def chat(request: ChatRequest, db: Db, get_llm=Depends(get_llm_factory)) -> Chat
 
 @router.get("/complaints/{ticket_code}")
 def complaint_status(ticket_code: str, db: Db) -> ComplaintPublic:
-    return ComplaintPublic.model_validate(complaint_service.get_by_ticket(db, ticket_code[:60]))
+    return public_view(db, complaint_service.get_by_ticket(db, ticket_code[:60]))

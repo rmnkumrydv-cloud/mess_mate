@@ -3,7 +3,7 @@
     cd backend
     python -m scripts.live_check
 
-Needs GROQ_API_KEY in backend/.env. Uses about 12 requests and takes about 2 minutes,
+Needs GROQ_API_KEY in backend/.env. Uses about 14 requests and takes about 3 minutes,
 because it waits between turns to stay under 10 requests a minute.
 
 Each check looks at the tool result or the database, not at the model's wording. Read
@@ -27,6 +27,7 @@ from app.database.session import get_engine, get_session_factory, init_db  # noq
 from app.models.tables import Complaint  # noqa: E402
 from app.schemas.api import ChatRequest  # noqa: E402
 from app.seed import seed  # noqa: E402
+from app.services import menu_service  # noqa: E402
 from app.services.errors import LLMRateLimited  # noqa: E402
 from app.services.text_match import has_devanagari  # noqa: E402
 
@@ -113,11 +114,20 @@ def main() -> None:
             and data["incident_date"] == str(local_today() - timedelta(days=1)),
         )
 
+        dish = menu_service.get_menus(db, local_today(), "dinner")[0].items[1]
+        talk = Conversation(db, "dish from the menu", "en-IN")
+        action, data, _ = talk.say(f"The {dish.lower()} at dinner today was too salty")
+        check(f"matched the dish '{dish}'", action == "complaint_draft" and data["dish"] == dish)
+
         talk = Conversation(db, "complaint hinglish", "hi-IN")
         action, data, _ = talk.say("aaj nashte me chai bilkul thandi thi")
         check("understood Hinglish", action == "complaint_draft" and data["meal_type"] == "breakfast")
         action, data, _ = talk.say("nahi, wo lunch me thi")
         check("applied a correction", action == "complaint_draft" and data["meal_type"] == "lunch")
+
+        talk = Conversation(db, "praise", "hi-IN")
+        action, _, _ = talk.say("आज डिनर बहुत बढ़िया था, मज़ा आ गया")
+        check("took praise as praise", action == "praise_draft")
 
         talk = Conversation(db, "suggestion", "en-IN")
         action, _, _ = talk.say("Please suggest adding fruit to breakfast")

@@ -1,8 +1,8 @@
 import { formatDay, type Copy } from '../../services/copy'
-import type { ComplaintDraft, Language, SuggestionDraft } from '../../types/api'
+import type { ComplaintDraft, Language, PraiseDraft, SuggestionDraft } from '../../types/api'
 
 interface Props {
-  draft: ComplaintDraft | SuggestionDraft
+  draft: ComplaintDraft | SuggestionDraft | PraiseDraft
   /** Only the newest draft can be answered. Older ones stay as a record. */
   active: boolean
   disabled: boolean
@@ -15,15 +15,18 @@ interface Props {
  *  through the same chat endpoint as speech, so there is one path to a real ticket. */
 export function DraftCard({ draft, active, disabled, copy, language, onAnswer }: Props) {
   const isComplaint = 'category' in draft
+  const isPraise = 'words' in draft
+  const title = isPraise ? copy.praiseNotSent : copy.notSubmitted
   return (
     <section
-      aria-label={copy.notSubmitted}
-      className="max-w-md border-2 border-dashed border-coupon-line bg-white px-5 py-4"
+      aria-label={title}
+      className="max-w-md border-2 border-dashed border-coupon-line bg-white px-5 py-4 text-ink"
     >
-      <p className="text-sm text-ink-soft">{copy.notSubmitted}</p>
+      <p className="text-sm text-ink-soft">{title}</p>
       <p className="text-lg leading-snug font-semibold">
-        {isComplaint ? draft.description : draft.suggestion}
+        {isComplaint ? draft.description : isPraise ? draft.words : draft.suggestion}
       </p>
+      {isPraise && draft.dish && <p className="mt-1">{draft.dish}</p>}
       {isComplaint && (
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
           {(
@@ -31,6 +34,7 @@ export function DraftCard({ draft, active, disabled, copy, language, onAnswer }:
               [copy.category, copy.categories[draft.category]],
               [copy.priority, copy.priorities[draft.priority]],
               [copy.when, formatDay(draft.incident_date, language)],
+              ...(draft.dish ? [[copy.dish, draft.dish]] : []),
               ...(draft.meal_type ? [[copy.meal, copy.meals[draft.meal_type]]] : []),
             ] as [string, string][]
           ).map(([label, value]) => (
@@ -47,10 +51,10 @@ export function DraftCard({ draft, active, disabled, copy, language, onAnswer }:
             <button
               type="button"
               disabled={disabled}
-              onClick={() => onAnswer(copy.submitMessage)}
+              onClick={() => onAnswer(isPraise ? copy.sendPraiseMessage : copy.submitMessage)}
               className="min-h-11 rounded-md bg-enamel px-5 font-semibold text-white hover:bg-enamel-deep disabled:opacity-60"
             >
-              {copy.submit}
+              {isPraise ? copy.sendPraise : copy.submit}
             </button>
             <button
               type="button"
@@ -58,7 +62,7 @@ export function DraftCard({ draft, active, disabled, copy, language, onAnswer }:
               onClick={() => onAnswer(copy.discardMessage)}
               className="min-h-11 rounded-md border border-ink-soft px-5 font-semibold hover:bg-wall disabled:opacity-60"
             >
-              {copy.discard}
+              {isPraise ? copy.keepPraise : copy.discard}
             </button>
           </div>
           <p className="mt-2 text-sm text-ink-soft">{copy.draftHint}</p>

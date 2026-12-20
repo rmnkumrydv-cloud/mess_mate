@@ -1,6 +1,6 @@
 """Add demo data: python -m app.seed
 
-Safe to run again. It fills in missing menus for today and the next six days and never
+Safe to run again. It fills in missing menus from yesterday to six days ahead and never
 touches a menu that already exists. Everything it adds is marked as demo data.
 """
 
@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.config import local_today
 from app.database.session import get_session_factory, init_db
-from app.models.tables import DEMO_SESSION_ID, Complaint, Menu
-from app.services import complaint_service, suggestion_service
+from app.models.tables import DEMO_SESSION_PREFIX, Complaint, Menu
+from app.services import complaint_service, praise_service, suggestion_service
 
-DAYS = 7
+FIRST_DAY, LAST_DAY = -1, 6
 # Invented for the demo. Not any real hostel's menu.
 DEMO_MENUS = [
     {
@@ -38,7 +38,7 @@ DEMO_MENUS = [
 def seed(db: Session) -> dict:
     today = local_today()
     menus_added = 0
-    for offset in range(DAYS):
+    for offset in range(FIRST_DAY, LAST_DAY + 1):
         day = today + timedelta(days=offset)
         for meal_type, items in DEMO_MENUS[day.toordinal() % len(DEMO_MENUS)].items():
             exists = db.scalar(
@@ -50,28 +50,45 @@ def seed(db: Session) -> dict:
 
     tickets = []
     already = db.scalar(
-        select(func.count()).select_from(Complaint).where(Complaint.session_id == DEMO_SESSION_ID)
+        select(func.count()).select_from(Complaint).where(Complaint.session_id.startswith(DEMO_SESSION_PREFIX))
     )
     if not already:
-        for category, description, meal_type in [
-            ("food_quality", "Dal at dinner was watery and had no salt", "dinner"),
-            ("hygiene", "Steel plates were still greasy when handed out", "lunch"),
-        ]:
+        yesterday = today - timedelta(days=1)
+        dish = DEMO_MENUS[yesterday.toordinal() % len(DEMO_MENUS)]["dinner"][1]
+        # Three invented people about one dish, so the grouping has something to group.
+        for number, (category, description, meal_type, about) in enumerate(
+            [
+                ("hygiene", "Steel plates were still greasy when handed out", "lunch", None),
+                ("food_quality", "It was far too salty", "dinner", dish),
+                ("food_quality", "नमक बहुत ज़्यादा था", "dinner", dish),
+                ("food_quality", "Could not finish it, too much salt", "dinner", dish),
+            ]
+        ):
             complaint = complaint_service.add_complaint(
                 db,
-                session_id=DEMO_SESSION_ID,
+                session_id=f"{DEMO_SESSION_PREFIX}-{number}",
                 category=category,
                 description=description,
                 meal_type=meal_type,
-                incident_date=today - timedelta(days=1),
+                dish=about,
+                incident_date=yesterday,
             )
             tickets.append(complaint.ticket_code)
+        for number, words in enumerate(["Best one this month", "मज़ा आ गया, बहुत बढ़िया बना था"]):
+            praise_service.add_praise(
+                db,
+                session_id=f"{DEMO_SESSION_PREFIX}-{number}",
+                words=words,
+                dish=DEMO_MENUS[yesterday.toordinal() % len(DEMO_MENUS)]["lunch"][0],
+                meal_type="lunch",
+                meal_date=yesterday,
+            )
         for text in [
             "Serve fruit at breakfast twice a week",
             "Keep dinner open until 9:30 pm during exams",
             "Put the weekly menu up on Sunday evening",
         ]:
-            suggestion_service.add_suggestion(db, session_id=DEMO_SESSION_ID, suggestion=text)
+            suggestion_service.add_suggestion(db, session_id=DEMO_SESSION_PREFIX, suggestion=text)
     db.commit()
     return {"menus_added": menus_added, "tickets": tickets}
 

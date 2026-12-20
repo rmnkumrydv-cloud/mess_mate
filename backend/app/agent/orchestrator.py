@@ -17,16 +17,15 @@ from sqlalchemy.orm import Session
 from app.agent import guards, replies
 from app.agent.llm_client import LLMReply, MalformedToolCall
 from app.agent.tool_schemas import TOOL_DEFINITIONS
-from app.agent.tools import ToolContext, ToolResult, run_tool
+from app.agent.tools import ToolContext, ToolResult, public_view, run_tool
 from app.config import get_settings, local_today
-from app.models.tables import Complaint, Draft
+from app.models.tables import Complaint, Draft, Praise
 from app.schemas.api import (
     ChatAction,
     ChatRequest,
     ChatResponse,
-    ComplaintPublic,
 )
-from app.services import complaint_service, draft_service
+from app.services import complaint_service, draft_service, menu_service
 from app.services.errors import AppError
 from app.services.text_match import classify_confirmation, has_devanagari
 
@@ -59,8 +58,15 @@ class Agent:
             return self._committed_response(done, lang)
 
         draft = draft_service.get_pending(self.db, request.session_id)
+        if draft is not None and not request.history:
+            # The student cleared the chat, so the question is no longer on screen.
+            draft_service.cancel_draft(self.db, draft)
+            draft = None
         if draft is not None:
             decision = classify_confirmation(request.message)
+            if decision == "yes" and not self._was_just_asked(request):
+                # A yes to something else. Ask again instead of submitting.
+                return ChatResponse(reply=replies.draft_reminder(draft, lang))
             if decision == "yes":
                 return self._commit(draft, request.message_id, lang)
             if decision == "no":
@@ -73,6 +79,13 @@ class Agent:
 
     # --- confirmation, no LLM involved ---
 
+    @staticmethod
+    def _was_just_asked(request: ChatRequest) -> bool:
+        """Was our confirmation question the last thing MessMate said? The page can add
+        its own lines in between, such as today's menu or news about another ticket."""
+        last = request.history[-1]
+        return last.role == "assistant" and last.content.rstrip().endswith(replies.QUESTIONS)
+
     def _commit(self, draft: Draft, message_id: str | None, lang: str) -> ChatResponse:
         draft_session = draft.session_id
         record = draft_service.commit_draft(self.db, draft, message_id)
@@ -83,12 +96,17 @@ class Agent:
         return self._committed_response(record, lang)
 
     def _committed_response(self, record, lang: str) -> ChatResponse:
+        others = 0
         if isinstance(record, Complaint):
-            kind, data = "complaint", ComplaintPublic.model_validate(record).model_dump(mode="json")
+            view = public_view(self.db, record)
+            others = view.others_reporting
+            kind, data = "complaint", view.model_dump(mode="json")
+        elif isinstance(record, Praise):
+            kind, data = "praise", {"words": record.words, "dish": record.dish}
         else:
             kind, data = "suggestion", {"suggestion": record.suggestion, "status": record.status}
         return ChatResponse(
-            reply=replies.committed(record, lang),
+            reply=replies.committed(record, lang, others),
             action=ChatAction(type=f"{kind}_created", success=True),
             data=data,
         )
@@ -206,6 +224,17 @@ class Agent:
             f"Today is {today:%A} {today}. Yesterday was {today - timedelta(days=1)}. "
             f"Tomorrow is {today + timedelta(days=1)}."
         ]
+        dishes = [
+            f"- {label} {menu.meal_type}: {', '.join(menu.items)}"
+            for label, day in (("today", today), ("yesterday", today - timedelta(days=1)))
+            for menu in menu_service.get_menus(self.db, day)
+        ]
+        if dishes:
+            lines.append(
+                "Dish list, only for the dish field of create_complaint. "
+                "For menu questions call get_today_menu:"
+            )
+            lines += dishes
         recent = complaint_service.recent_for_session(self.db, session_id)
         if recent:
             lines.append("Submitted from this device, newest first:")

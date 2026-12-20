@@ -1,38 +1,55 @@
 # MessMate
 
-A voice assistant for a hostel mess. A student taps the mic and speaks Hindi or English to hear the menu, report a problem, track a complaint or make a suggestion. The mess committee sees every complaint on an admin page and updates it, and the student can check what happened.
+A voice line between hostel students and the mess kitchen. A student says what was wrong with the food, in Hindi or English. The cook *hears* it, with how many others said the same, and answers out loud. The student's phone then speaks that answer. After the cook has signed in once, nobody on either side has to type or read.
 
-![A complaint being confirmed, then its ticket](docs/images/student.png)
+![The opening screen at breakfast, lunch and dinner](docs/images/meals.png)
+
+![Thanks sent, a sentence about to be sent, the read-back, and the ticket](docs/images/student.png)
+
+![The kitchen hearing good news, the cook's answer being read back, and that answer on the student's phone](docs/images/kitchen.png)
 
 ## The problem
 
-Mess complaints are usually said out loud at the counter, or posted in a chat group, and then lost. Nobody can say how many there were, which were about hygiene, or whether anything was done. Speaking is how students already complain, so MessMate keeps the speaking and adds the record: a ticket ID, a priority and a status.
+Mess complaints are said out loud at the counter or posted in a chat group, and then lost. Nobody can say how many people had the same problem, and nobody hears what was done about it. The person who could fix it has wet hands and no laptop.
+
+Talking suits both ends. Students already complain out loud, and a cook can listen while working.
 
 ## Features
 
 **Student page (`/`)**
-- Push-to-talk in Hindi (`hi-IN`) and English (`en-IN`), with typing as a fallback.
-- The recognised text appears in an editable box. Nothing is sent until the student sends it.
-- Replies are shown and read aloud. Ticket IDs are read one character at a time.
+- Opens on a steel thali with today's dishes drawn on it, read from the saved menu. Tap a dish to talk about it.
+- The colours follow the meal: rani pink at breakfast, peacock at lunch, night violet at dinner.
+- Shabash: students can praise a dish as well as complain. It goes through the same read-back, and marigolds fall when it is sent.
+- One tap on the bowl starts a conversation that takes turns: it listens, sends, answers, and listens again.
+- Words appear large as they are spoken. Before each sentence is sent there is a short pause with a "Fix it" button.
 - Complaints and suggestions are read back and saved only after a clear "yes" or "हाँ".
-- Ticket card with the real stored values. Ticket IDs are remembered on the device.
-- Menu and ticket lookup also work without the LLM.
+- After filing, the student hears how many other people reported the same thing.
+- When the mess answers, the student's page says so by itself.
+- Hands-free can be switched off, and typing always works.
+
+**Kitchen page (`/kitchen`)**
+- Starts with the good news: what people liked, in their own words. Then what is waiting, unsafe food first, then whatever most people reported.
+- The cook answers by voice. The answer is read back, and goes to everyone who reported that issue after a "haan".
+- "अगला" (next), "फिर से" (repeat) and "बस" (stop) work at any point, and so do large buttons.
 
 **Admin page (`/admin`)**
-- Live counts that double as filters, a complaint table, status changes and a note the student can read.
-- Menu editor with a preview of exactly what students see.
-- Suggestions, which can be marked as reviewed.
+- Issues: complaints about the same dish at the same meal, as one item with a count.
+- A safety alert when three or more people report unsafe food at one meal.
+- Every complaint, the menu editor, suggestions, and the dishes reported and liked most.
 
 ## Architecture
 
 ```
-Browser (speech in, speech out)
+Student's browser (speech in, speech out)
    │  POST /api/chat
    ▼
 FastAPI ── clear yes / no to a waiting draft? ──► save or cancel it. No LLM involved.
    │ anything else
    ▼
-Agent loop ◄──► Groq model ──► 4 registered tools ──► services ──► SQLite
+Agent loop ◄──► Groq model ──► 5 registered tools ──► services ──► SQLite
+                                                                     │
+Cook's browser ◄── spoken briefing, built from rows, no LLM ◄────────┘
+   └── spoken answer, read back, "haan" ──► every student who reported it
 ```
 
 The main idea: **the LLM can propose a write but never perform one.** `create_complaint` saves a draft. Only the student's own "yes", matched by plain code, turns a draft into a complaint. Details and a full diagram are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -53,16 +70,16 @@ The main idea: **the LLM can propose a write but never perform one.** `create_co
 ```
 backend/app/api/        HTTP routes, admin check, error format, size limit
 backend/app/agent/      orchestrator, Groq client, tools, reply templates, guards, prompt
-backend/app/services/   business rules: drafts, complaints, menus, priority, text matching
+backend/app/services/   business rules: drafts, complaints, praise, issues, briefing, menus, priority, text matching
 backend/app/models/     tables and allowed values
 backend/app/schemas/    request and response models
 backend/app/database/   engine and sessions
 backend/app/seed.py     demo data
 backend/scripts/        live_check.py, which tests the real Groq model
 backend/tests/          pytest suite
-frontend/src/pages/     StudentPage, AdminPage
-frontend/src/components/  student, admin, shared
-frontend/src/hooks/     useChat, useSpeechRecognition, useSpeechSynthesis
+frontend/src/pages/     StudentPage, KitchenPage, AdminPage
+frontend/src/components/  student, kitchen, admin, thali (the food), voice (the bowl), shared
+frontend/src/hooks/     useTalk (taking turns), useBriefing (the kitchen), useChat, speech and mic hooks
 frontend/src/services/  API client, Hindi and English text, browser storage
 e2e/                    browser tests and a fake Groq server used only by them
 docs/                   architecture, test plan, failure log, demo script
@@ -94,13 +111,13 @@ Open `backend/.env` and fill in:
 
 ### 2. Database
 
-Tables are created when the server starts. Add demo data (menus for seven days, two complaints, three suggestions):
+Tables are created when the server starts. Add demo data (menus from yesterday to six days ahead, four complaints, two thanks, three suggestions):
 
 ```bash
 python -m app.seed
 ```
 
-It is safe to run again, and it never overwrites a menu. To start from nothing, stop the server and delete `backend/messmate.db*`.
+It is safe to run again, and it never overwrites a menu. A database made by an earlier version of MessMate is upgraded when the server starts, and nothing in it is lost. To start from nothing, stop the server and delete `backend/messmate.db*`.
 
 ### 3. Frontend
 
@@ -135,9 +152,9 @@ cloudflared tunnel --url http://localhost:8000
 
 Use Chrome on Android. The link is public while it runs, so close it when you finish.
 
-## Admin access
+## Admin and kitchen access
 
-Open `/admin` and enter the `ADMIN_TOKEN` value. It is checked by the backend on every request and kept in the browser tab until it closes. If `ADMIN_TOKEN` is empty, the admin page is disabled.
+Open `/admin` or `/kitchen` and enter the `ADMIN_TOKEN` value. It is checked by the backend on every request and kept in the browser tab until it closes. If `ADMIN_TOKEN` is empty, both pages are disabled.
 
 ## Tests
 
@@ -145,7 +162,7 @@ Open `/admin` and enter the `ADMIN_TOKEN` value. It is checked by the backend on
 cd backend
 pip install -r requirements-dev.txt
 pytest                                  # fake LLM, temporary database
-python -m scripts.live_check            # the real Groq model, about 2 minutes
+python -m scripts.live_check            # the real Groq model, about 3 minutes
 
 cd ../frontend
 npm run lint
@@ -163,16 +180,21 @@ What was run and what happened is in [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
 - **Voice depends on the browser.** Chrome is the one to use. Firefox has no speech recognition. Chrome sends the audio to Google to recognise it.
 - **Mixed Hindi and English** in one sentence is recognised unevenly. That is why the text can be corrected before sending.
 - **Some devices have no Hindi voice.** MessMate says so and shows text.
-- **Two taps per turn.** The student taps to speak and taps to send. This is deliberate, so a misheard sentence is never sent, but it is slower than a phone call.
+- **It takes turns, it is not a phone call.** The mic is closed while MessMate talks, so it does not hear itself. To interrupt, tap the bowl.
+- **In a conversation, a misheard sentence can be sent** if the student does not press "Fix it" in time. It cannot be *saved*: that still needs the read-back and a yes.
+- **"People" means devices.** MessMate asks for no names, so someone with three phones counts as three people, and could raise a false safety alert.
+- **Grouping is only as good as the dish name.** If the model does not match a dish to the menu, the complaint joins a general group for that meal.
+- **The food is drawn by name.** About 25 kinds are known, in English and Hindi spelling. Anything else is shown as a plain curry. The plate holds seven dishes; the rest are under "Today's menu".
+- **Students hear an answer only while MessMate is open.** There are no push notifications.
 - **The admin token is one shared password.** There are no accounts, roles or login limits. Fine for a demo, not for a real deployment.
 - **No rate limiting.** Anyone with a public link can use up your Groq quota.
-- **No notifications.** Nobody is alerted about a high-priority complaint. The app tells the student to speak to staff too.
+- **Nobody is alerted.** A safety alert appears on the admin and kitchen pages and nowhere else. The app tells the student to speak to staff too.
 - **Ticket IDs act as the key.** Anyone who has one can see that complaint's status and note, but not its description.
 - **Priority by word matching** can over-react: "no insects today" is marked high. That is the safer mistake.
 - **SQLite on one machine.** Free hosts often wipe the disk on restart, which would delete the database.
 
 ## Demo
 
-Follow [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). It takes under five minutes.
+Follow [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). It takes under five minutes and needs two devices.
 
 All seeded menus, complaints and suggestions are invented and marked "Demo data" on screen.

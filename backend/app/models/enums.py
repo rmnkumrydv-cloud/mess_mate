@@ -39,6 +39,7 @@ class SuggestionStatus(StrEnum):
 class DraftKind(StrEnum):
     COMPLAINT = "complaint"
     SUGGESTION = "suggestion"
+    PRAISE = "praise"
 
 
 class DraftState(StrEnum):

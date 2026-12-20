@@ -41,6 +41,7 @@ def add_complaint(
     description: str,
     meal_type: str | None,
     incident_date: date,
+    dish: str | None = None,
 ) -> Complaint:
     """Add a complaint to the open transaction. The caller commits."""
     complaint = Complaint(
@@ -49,6 +50,7 @@ def add_complaint(
         category=category,
         description=description,
         meal_type=meal_type,
+        dish=dish,
         incident_date=incident_date,
         priority=assign_priority(category, description),
         status=ComplaintStatus.NEW,
@@ -67,7 +69,12 @@ def get_by_ticket(db: Session, ticket_code: str) -> Complaint:
 
 
 def find_similar_open(
-    db: Session, session_id: str, category: str, meal_type: str | None, incident_date: date
+    db: Session,
+    session_id: str,
+    category: str,
+    meal_type: str | None,
+    incident_date: date,
+    dish: str | None,
 ) -> Complaint | None:
     """An unresolved complaint this student already filed about the same thing."""
     return db.scalar(
@@ -75,6 +82,7 @@ def find_similar_open(
             Complaint.session_id == session_id,
             Complaint.category == category,
             Complaint.meal_type == meal_type,
+            Complaint.dish == dish,
             Complaint.incident_date == incident_date,
             Complaint.status != ComplaintStatus.RESOLVED,
         )
@@ -99,6 +107,15 @@ def list_complaints(db: Session, limit: int = 500) -> list[Complaint]:
 def update_complaint(
     db: Session, complaint_id: int, status: str | None, admin_note: str | None
 ) -> Complaint:
+    complaint = change_complaint(db, complaint_id, status, admin_note)
+    db.commit()
+    return complaint
+
+
+def change_complaint(
+    db: Session, complaint_id: int, status: str | None, admin_note: str | None
+) -> Complaint:
+    """Check and apply a change in the open transaction. The caller commits."""
     complaint = db.get(Complaint, complaint_id)
     if complaint is None:
         raise NotFound("That complaint does not exist.")
@@ -111,7 +128,6 @@ def update_complaint(
     if admin_note is not None:
         complaint.admin_note = admin_note or None
     complaint.updated_at = utc_now()
-    db.commit()
     return complaint
 
 

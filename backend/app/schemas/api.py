@@ -48,6 +48,9 @@ class ChatAction(BaseModel):
         "suggestion_draft",
         "suggestion_created",
         "suggestion_cancelled",
+        "praise_draft",
+        "praise_created",
+        "praise_cancelled",
     ]
     success: bool
 
@@ -97,10 +100,12 @@ class ComplaintPublic(ORMModel):
     ticket_code: str
     category: str
     meal_type: str | None
+    dish: str | None
     incident_date: Date
     priority: str
     status: str
     admin_note: str | None
+    others_reporting: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -126,6 +131,118 @@ class ComplaintUpdate(BaseModel):
     @classmethod
     def strip_note(cls, note: str | None) -> str | None:
         return note.strip() if note is not None else None
+
+
+# --- Issues and the kitchen ---
+
+
+class IssueOut(BaseModel):
+    complaint_ids: list[int]
+    unanswered_ids: list[int]
+    people: int
+    unanswered_people: int
+    category: str
+    meal_type: str | None
+    dish: str | None
+    incident_date: Date
+    priority: str
+    is_open: bool
+    can_resolve: bool
+    quotes: list[str]
+    last_note: str | None
+    is_demo: bool
+
+    @classmethod
+    def from_issue(cls, issue, **extra) -> "IssueOut":
+        c = issue.first
+        return cls(
+            complaint_ids=[c.id for c in issue.complaints],
+            unanswered_ids=[c.id for c in issue.unanswered],
+            people=issue.people,
+            unanswered_people=len({c.session_id for c in issue.unanswered}),
+            category=c.category,
+            meal_type=c.meal_type,
+            dish=c.dish,
+            incident_date=c.incident_date,
+            priority="high" if issue.is_high else "normal",
+            is_open=issue.is_open,
+            can_resolve=issue.is_open
+            and all(
+                c.status == ComplaintStatus.RESOLVED
+                or ComplaintStatus.RESOLVED in ALLOWED_TRANSITIONS[c.status]
+                for c in issue.complaints
+            ),
+            quotes=issue.quotes,
+            last_note=issue.last_note,
+            is_demo=issue.is_demo,
+            **extra,
+        )
+
+
+class AlertOut(ORMModel):
+    incident_date: Date
+    meal_type: MealType
+    people: int
+    dishes: list[str]
+    quotes: list[str]
+
+
+class DishCount(BaseModel):
+    dish: str
+    complaints: int
+    days: int
+
+
+class LikedDish(BaseModel):
+    dish: str
+    times: int
+
+
+class IssuesResponse(BaseModel):
+    alerts: list[AlertOut]
+    issues: list[IssueOut]
+    top_dishes: list[DishCount]
+    liked_dishes: list[LikedDish]
+
+
+class BriefingIssue(IssueOut):
+    spoken: str
+
+
+class BriefingPraise(BaseModel):
+    """All the good news in one go, read out before any complaint."""
+
+    ids: list[int]
+    people: int
+    dishes: list[str]
+    quotes: list[str]
+    spoken: str
+
+
+class PraiseHeard(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+
+
+class Briefing(BaseModel):
+    opening: str
+    praise: BriefingPraise | None
+    issues: list[BriefingIssue]
+    not_read: int  # waiting issues beyond the ones in this briefing
+    alerts: list[AlertOut]
+
+
+class IssueReply(BaseModel):
+    complaint_ids: list[int] = Field(min_length=1, max_length=500)
+    note: str | None = Field(default=None, min_length=2, max_length=500)
+    status: Literal["in_progress", "resolved"]
+
+
+class HeardText(BaseModel):
+    text: NonEmptyText = Field(max_length=1000)
+
+
+class HeardIntent(BaseModel):
+    intent: Literal["yes", "no", "skip", "repeat", "stop", "other"]
 
 
 # --- Suggestions ---

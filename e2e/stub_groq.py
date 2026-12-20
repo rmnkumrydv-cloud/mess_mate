@@ -32,6 +32,12 @@ def decide(messages: list[dict]) -> tuple[str | None, dict | None]:
 
     if "कीड़ा" in text:
         return complaint(category="contamination", description="डिनर की दाल में कीड़ा था", meal_type="dinner")
+    if "amazing" in text:
+        dish = re.search(r"about the (.+?) at", earlier)
+        return None, {
+            "name": "send_praise",
+            "arguments": {"words": "It was amazing", "dish": dish and dish[1], "meal_type": "dinner"},
+        }
     if "insect" in text:
         return complaint(category="food_quality", description="There was an insect in the dal", meal_type="dinner")
     if "menu" in text or "what's for" in text:

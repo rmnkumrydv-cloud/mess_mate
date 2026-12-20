@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getRecognition, type Recognition } from '../types/speech'
 import type { Language } from '../types/api'
+import { getRecognition, type Recognition } from '../types/speech'
+import { useLatest } from './useLatest'
 
 const ERROR_CODES: Record<string, string> = {
   'not-allowed': 'mic-denied',
@@ -11,33 +12,42 @@ const ERROR_CODES: Record<string, string> = {
   'language-not-supported': 'mic-language',
 }
 
-/**
- * Push-to-talk. The mic opens only from start(), which runs only from a tap, and it
- * closes on a second tap, on silence, or as soon as the page is hidden.
- *
- * Nothing here sends a message. Recognised words go to onTranscript, which puts them
- * in the text box for the student to check.
- */
-export function useSpeechRecognition(
-  language: Language,
-  onTranscript: (text: string) => void,
-  onError: (code: string) => void,
-) {
+interface Handlers {
+  /** Everything heard so far. Called many times while the student speaks. */
+  onWords: (text: string) => void
+  /** The mic has closed with these words. */
+  onHeard: (text: string) => void
+  onError: (code: string) => void
+}
+
+/** One turn of listening. The mic closes on stop(), on silence, or when the page is
+ *  hidden. This hook never opens it by itself. */
+export function useSpeechRecognition(language: Language, handlers: Handlers) {
   const [listening, setListening] = useState(false)
   const active = useRef<Recognition | null>(null)
+  const latest = useLatest(handlers)
 
+  /** Finish: whatever was said is passed on. */
   const stop = useCallback(() => active.current?.stop(), [])
+
+  /** Throw away what was said. */
+  const cancel = useCallback(() => {
+    const recognition = active.current
+    active.current = null
+    setListening(false)
+    recognition?.abort()
+  }, [])
 
   const start = useCallback(() => {
     if (active.current) return
     const SpeechRecognition = getRecognition()
-    if (!SpeechRecognition) return onError('mic-unsupported')
-    if (!window.isSecureContext) return onError('mic-insecure')
+    if (!SpeechRecognition) return latest.current.onError('mic-unsupported')
+    if (!window.isSecureContext) return latest.current.onError('mic-insecure')
 
     const recognition = new SpeechRecognition()
     recognition.lang = language
     recognition.interimResults = true
-    // Continuous mode repeats words on Android Chrome. One phrase per tap is reliable.
+    // Continuous mode repeats words on Android Chrome. One phrase per turn is reliable.
     recognition.continuous = false
 
     let heard = ''
@@ -45,17 +55,18 @@ export function useSpeechRecognition(
 
     recognition.onresult = (event) => {
       heard = Array.from(event.results, (result) => result[0].transcript).join(' ').trim()
-      if (heard) onTranscript(heard)
+      if (heard && active.current === recognition) latest.current.onWords(heard)
     }
     recognition.onerror = (event) => {
       if (event.error !== 'aborted') failure = ERROR_CODES[event.error] ?? 'mic-failed'
     }
     recognition.onend = () => {
-      const wasAborted = active.current !== recognition
+      if (active.current !== recognition) return // cancelled
       active.current = null
       setListening(false)
-      if (failure) onError(failure)
-      else if (!heard && !wasAborted) onError('mic-no-speech')
+      if (failure) latest.current.onError(failure)
+      else if (heard) latest.current.onHeard(heard)
+      else latest.current.onError('mic-no-speech')
     }
 
     try {
@@ -63,23 +74,11 @@ export function useSpeechRecognition(
       active.current = recognition
       setListening(true)
     } catch {
-      onError('mic-failed')
+      latest.current.onError('mic-failed')
     }
-  }, [language, onTranscript, onError])
+  }, [language, latest])
 
-  useEffect(() => {
-    const close = () => {
-      const recognition = active.current
-      active.current = null
-      recognition?.abort()
-    }
-    const closeIfHidden = () => document.hidden && close()
-    document.addEventListener('visibilitychange', closeIfHidden)
-    return () => {
-      document.removeEventListener('visibilitychange', closeIfHidden)
-      close()
-    }
-  }, [])
+  useEffect(() => cancel, [cancel])
 
-  return { supported: getRecognition() !== undefined, listening, start, stop }
+  return { listening, start, stop, cancel }
 }

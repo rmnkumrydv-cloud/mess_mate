@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 from app.config import local_today
 from app.models.enums import DraftKind, Priority
-from app.models.tables import Complaint, Draft, Suggestion
+from app.models.tables import Complaint, Draft, Praise, Suggestion
 
 CATEGORY = {
     "en": {
@@ -51,7 +51,7 @@ STATUS = {
 }
 
 
-def _day(value: date, lang: str) -> str:
+def day_name(value: date, lang: str) -> str:
     today = local_today()
     if value == today:
         return "today" if lang == "en" else "आज"
@@ -68,23 +68,49 @@ def confirm_draft(draft: Draft, lang: str, similar_ticket: str | None = None) ->
             return f"आपका सुझाव है: “{text}”। क्या इसे जमा कर दूँ?"
         return f"Your suggestion is: “{text}”. Should I submit it?"
 
+    if draft.kind == DraftKind.PRAISE:
+        dish, words = draft.payload["dish"], draft.payload["words"]
+        if lang == "hi":
+            about = f"{dish} के लिए " if dish else ""
+            return f"मैं रसोई को {about}आपकी यह तारीफ़ भेजूँगा: “{words}”। क्या भेज दूँ?"
+        about = f" about the {dish}" if dish else ""
+        return f"I will tell the kitchen{about}: “{words}”. Should I send it?"
+
     p = draft.payload
-    day = _day(date.fromisoformat(p["incident_date"]), lang)
+    day = day_name(date.fromisoformat(p["incident_date"]), lang)
     category = CATEGORY[lang][p["category"]]
     if lang == "hi":
         when = f"{day} का {MEAL['hi'][p['meal_type']]}" if p["meal_type"] else day
-        text = f"मैंने यह शिकायत लिखी है: “{p['description']}”। कब: {when}। किस बारे में: {category}। "
+        about = f"{p['dish']}, {category}" if p.get("dish") else category
+        text = f"मैंने यह शिकायत लिखी है: “{p['description']}”। कब: {when}। किस बारे में: {about}। "
         if similar_ticket:
             return text + f"आपकी शिकायत {similar_ticket} इसी बारे में पहले से खुली है। क्या एक और जमा कर दूँ?"
         return text + "क्या इसे जमा कर दूँ?"
     when = f"{MEAL['en'][p['meal_type']]} {day}" if p["meal_type"] else day
-    text = f"I have a {category} complaint for {when}: “{p['description']}”. "
+    about = f" about {p['dish']}" if p.get("dish") else ""
+    text = f"I have a {category} complaint{about} for {when}: “{p['description']}”. "
     if similar_ticket:
         return text + f"You already have {similar_ticket} open about this. Should I submit another one?"
     return text + "Should I submit it?"
 
 
+# Every way a reply can end when it is waiting for a yes. See Agent._was_just_asked.
+QUESTIONS = (
+    "Should I submit it?",
+    "Should I submit another one?",
+    "Should I send it?",
+    "क्या भेज दूँ?",
+    "क्या इसे जमा कर दूँ?",
+    "क्या जमा कर दूँ?",
+    "क्या एक और जमा कर दूँ?",
+)
+
+
 def draft_reminder(draft: Draft, lang: str) -> str:
+    if draft.kind == DraftKind.PRAISE:
+        if lang == "hi":
+            return "आपकी तारीफ़ अभी रसोई तक नहीं गई है। क्या भेज दूँ?"
+        return "Your thanks have not gone to the kitchen yet. Should I send it?"
     if lang == "hi":
         if draft.kind == DraftKind.COMPLAINT:
             return "आपकी शिकायत अभी जमा नहीं हुई है। क्या जमा कर दूँ?"
@@ -92,7 +118,11 @@ def draft_reminder(draft: Draft, lang: str) -> str:
     return f"Your {draft.kind} is not submitted yet. Should I submit it?"
 
 
-def committed(record: Complaint | Suggestion, lang: str) -> str:
+def committed(record: Complaint | Suggestion | Praise, lang: str, others: int = 0) -> str:
+    if isinstance(record, Praise):
+        if lang == "hi":
+            return "शाबाश पहुँच गई। रसोई में शिकायतों से पहले यही सुनाया जाएगा।"
+        return "Done. The kitchen will hear it in their next briefing, before the complaints."
     if isinstance(record, Suggestion):
         if lang == "hi":
             return "आपका सुझाव सेव हो गया है। मेस कमेटी इसे देख सकती है, पर इसे लागू करने का वादा मैं नहीं कर सकता।"
@@ -103,10 +133,14 @@ def committed(record: Complaint | Suggestion, lang: str) -> str:
     high = record.priority == Priority.HIGH
     if lang == "hi":
         text = f"आपकी शिकायत जमा हो गई है। टिकट आईडी है {record.ticket_code}।"
+        if others:
+            text += f" {others} और {'व्यक्ति' if others == 1 else 'लोगों'} ने भी यही बताया है।"
         if high:
             text += " यह हाई प्रायोरिटी है। मैं किसी को अलर्ट नहीं भेजता, इसलिए मेस स्टाफ़ को अभी खुद भी बता दें।"
         return text
     text = f"Your complaint is submitted. Your ticket ID is {record.ticket_code}."
+    if others:
+        text += f" {others} other {'person has' if others == 1 else 'people have'} reported this too."
     if high:
         text += (
             " It is marked high priority. I can't alert anyone directly, "
@@ -118,6 +152,8 @@ def committed(record: Complaint | Suggestion, lang: str) -> str:
 def cancelled(kind: str, lang: str) -> str:
     if lang == "hi":
         return "ठीक है, कुछ भी जमा नहीं किया गया।"
+    if kind == DraftKind.PRAISE:
+        return "Okay, I did not send it. Nothing was saved."
     return f"Okay, I did not submit the {kind}. Nothing was saved."
 
 

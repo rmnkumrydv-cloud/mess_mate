@@ -16,15 +16,24 @@ from app.agent.tool_schemas import (
     CreateComplaintArgs,
     GetComplaintStatusArgs,
     GetTodayMenuArgs,
+    SendPraiseArgs,
     SubmitSuggestionArgs,
 )
 from app.config import local_today
 from app.models.enums import DraftKind
+from app.models.tables import Complaint
 from app.schemas.api import ComplaintPublic, MealMenu
-from app.services import complaint_service, draft_service, menu_service
+from app.services import complaint_service, draft_service, issue_service, menu_service
 from app.services.errors import NotFound
 from app.services.priority import assign_priority
 from app.services.text_match import mentions_meal
+
+
+def public_view(db: Session, complaint: Complaint) -> ComplaintPublic:
+    """What a ticket holder may see, including how many others reported the same thing."""
+    view = ComplaintPublic.model_validate(complaint)
+    view.others_reporting = issue_service.others_reporting(db, complaint)
+    return view
 
 
 @dataclass
@@ -72,13 +81,18 @@ def create_complaint(ctx: ToolContext, args: CreateComplaintArgs) -> ToolResult:
             {"error": "missing_meal", "message": "Ask which meal: breakfast, lunch or dinner."},
         )
 
+    # The model may only choose a dish that was really on that menu.
+    dish = args.dish and menu_service.find_dish(
+        ctx.db, args.dish, args.incident_date, args.meal_type
+    )
     similar = complaint_service.find_similar_open(
-        ctx.db, ctx.session_id, args.category, args.meal_type, args.incident_date
+        ctx.db, ctx.session_id, args.category, args.meal_type, args.incident_date, dish
     )
     payload = {
         "category": args.category.value,
         "description": args.description,
         "meal_type": args.meal_type.value if args.meal_type else None,
+        "dish": dish,
         "incident_date": args.incident_date.isoformat(),
     }
     draft_service.propose_draft(ctx.db, ctx.session_id, DraftKind.COMPLAINT, payload)
@@ -100,7 +114,7 @@ def get_complaint_status(ctx: ToolContext, args: GetComplaintStatusArgs) -> Tool
             False,
             {"ticket_code": args.ticket_code},
         )
-    data = ComplaintPublic.model_validate(row).model_dump(mode="json")
+    data = public_view(ctx.db, row).model_dump(mode="json")
     return ToolResult(data, "complaint_status", True, data)
 
 
@@ -113,12 +127,28 @@ def submit_suggestion(ctx: ToolContext, args: SubmitSuggestionArgs) -> ToolResul
     )
 
 
+def send_praise(ctx: ToolContext, args: SendPraiseArgs) -> ToolResult:
+    """Save a draft. The kitchen hears nothing until the student says yes."""
+    if args.meal_type and not any(mentions_meal(m) for m in ctx.student_messages):
+        args.meal_type = None  # the model guessed
+    today = local_today()
+    payload = {
+        "words": args.words,
+        "dish": args.dish and menu_service.find_dish(ctx.db, args.dish, today, args.meal_type),
+        "meal_type": args.meal_type.value if args.meal_type else None,
+        "meal_date": today.isoformat(),
+    }
+    draft_service.propose_draft(ctx.db, ctx.session_id, DraftKind.PRAISE, payload)
+    return ToolResult({"status": "awaiting_confirmation"}, "praise_draft", True, payload, True)
+
+
 # The complete list of things the model can cause to happen.
 REGISTRY: dict[str, tuple[type[BaseModel], Callable[..., ToolResult]]] = {
     "get_today_menu": (GetTodayMenuArgs, get_today_menu),
     "create_complaint": (CreateComplaintArgs, create_complaint),
     "get_complaint_status": (GetComplaintStatusArgs, get_complaint_status),
     "submit_suggestion": (SubmitSuggestionArgs, submit_suggestion),
+    "send_praise": (SendPraiseArgs, send_praise),
 }
 
 

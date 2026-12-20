@@ -12,8 +12,15 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings, utc_now
 from app.models.enums import DraftKind, DraftState
-from app.models.tables import Complaint, Draft, Suggestion
-from app.services import complaint_service, suggestion_service
+from app.models.tables import Complaint, Draft, Praise, Suggestion
+from app.services import complaint_service, praise_service, suggestion_service
+
+Record = Complaint | Suggestion | Praise
+MODELS = {
+    DraftKind.COMPLAINT: Complaint,
+    DraftKind.SUGGESTION: Suggestion,
+    DraftKind.PRAISE: Praise,
+}
 
 
 def get_pending(db: Session, session_id: str) -> Draft | None:
@@ -51,7 +58,7 @@ def cancel_draft(db: Session, draft: Draft) -> None:
 
 def commit_draft(
     db: Session, draft: Draft, message_id: str | None
-) -> Complaint | Suggestion | None:
+) -> Record | None:
     """Turn a confirmed draft into a real record, exactly once.
 
     The UPDATE only succeeds while the draft is still pending. If two "yes" requests
@@ -76,7 +83,17 @@ def commit_draft(
             category=draft.payload["category"],
             description=draft.payload["description"],
             meal_type=draft.payload["meal_type"],
+            dish=draft.payload.get("dish"),
             incident_date=date.fromisoformat(draft.payload["incident_date"]),
+        )
+    elif draft.kind == DraftKind.PRAISE:
+        record = praise_service.add_praise(
+            db,
+            session_id=draft.session_id,
+            words=draft.payload["words"],
+            dish=draft.payload["dish"],
+            meal_type=draft.payload["meal_type"],
+            meal_date=date.fromisoformat(draft.payload["meal_date"]),
         )
     else:
         record = suggestion_service.add_suggestion(
@@ -94,7 +111,7 @@ def commit_draft(
 
 def find_committed(
     db: Session, session_id: str, message_id: str | None
-) -> Complaint | Suggestion | None:
+) -> Record | None:
     """The record already created by this exact message, if this is a network retry."""
     if not message_id:
         return None
@@ -107,5 +124,4 @@ def find_committed(
     )
     if draft is None:
         return None
-    model = Complaint if draft.kind == DraftKind.COMPLAINT else Suggestion
-    return db.get(model, draft.result_id)
+    return db.get(MODELS[draft.kind], draft.result_id)

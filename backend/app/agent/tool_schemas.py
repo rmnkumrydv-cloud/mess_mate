@@ -1,4 +1,4 @@
-"""The four tools, described twice on purpose.
+"""The five tools, described twice on purpose.
 
 TOOL_DEFINITIONS is what the model reads. The Pydantic classes are what the backend
 enforces. The model's arguments are untrusted input, so they always go through the
@@ -46,6 +46,7 @@ class CreateComplaintArgs(ToolArgs):
     category: ComplaintCategory
     description: str = Field(min_length=3, max_length=500)
     meal_type: MealType | None = None
+    dish: str | None = Field(default=None, max_length=80)
     incident_date: Date = Field(default_factory=local_today)
 
     @field_validator("incident_date", mode="before")
@@ -76,6 +77,12 @@ class GetComplaintStatusArgs(ToolArgs):
 
 class SubmitSuggestionArgs(ToolArgs):
     suggestion: str = Field(min_length=3, max_length=500)
+
+
+class SendPraiseArgs(ToolArgs):
+    words: str = Field(min_length=3, max_length=300)
+    dish: str | None = Field(default=None, max_length=80)
+    meal_type: MealType | None = None
 
 
 def _function(name: str, description: str, properties: dict, required: list[str]) -> dict:
@@ -121,6 +128,11 @@ TOOL_DEFINITIONS = [
                 "the student gave.",
             },
             "meal_type": {**_MEAL, "description": "Only if the student said it. Else null."},
+            "dish": {
+                "type": ["string", "null"],
+                "description": "The exact name from the dish list if the student named that "
+                "dish in any language (दाल is Dal tadka). Else null.",
+            },
             "incident_date": _DATE,
         },
         ["category", "description"],
@@ -137,5 +149,22 @@ TOOL_DEFINITIONS = [
         "reads it back and submits only after the student says yes.",
         {"suggestion": {"type": "string", "description": "In the student's language."}},
         ["suggestion"],
+    ),
+    _function(
+        "send_praise",
+        "Prepare thanks for the kitchen when the student liked the food. This does not send "
+        "it: the app reads it back and sends only after the student says yes.",
+        {
+            "words": {
+                "type": "string",
+                "description": "What they liked, close to their own words and in their language.",
+            },
+            "dish": {
+                "type": ["string", "null"],
+                "description": "The exact name from the dish list if they named one. Else null.",
+            },
+            "meal_type": {**_MEAL, "description": "Only if the student said it. Else null."},
+        },
+        ["words"],
     ),
 ]

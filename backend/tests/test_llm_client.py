@@ -44,7 +44,7 @@ def test_request_and_response_shapes():
     reply = ask(make_client(handler))
     assert reply.tool_calls[0].name == "get_today_menu" and reply.content == ""
     assert sent["model"] == "openai/gpt-oss-120b" and sent["include_reasoning"] is False
-    assert len(sent["tools"]) == 4 and sent["tool_choice"] == "auto"
+    assert len(sent["tools"]) == 5 and sent["tool_choice"] == "auto"
 
 
 def test_reasoning_options_are_only_sent_to_reasoning_models():

@@ -12,7 +12,7 @@ export function MenuCard({ menu, copy, language }: Props) {
   return (
     <section
       aria-label={copy.menuTitle}
-      className="border-t-4 border-enamel bg-white px-5 pt-3 pb-5 shadow-[0_2px_0_var(--color-wall-line)]"
+      className="border-t-4 border-haldi bg-white px-5 pt-3 pb-5 text-ink shadow-[0_2px_0_var(--color-wall-line)]"
     >
       <h3 className="mb-3 text-lg font-semibold">{formatDay(menu.date, language)}</h3>
       {menu.available ? (

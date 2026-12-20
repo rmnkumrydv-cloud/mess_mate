@@ -80,6 +80,31 @@ def classify_confirmation(message: str) -> Decision:
     return "unclear"
 
 
+_SKIP = _words("skip next aage agla chhodo chodo अगला अगली आगे छोड़ो स्किप नेक्स्ट")
+_REPEAT = _words("repeat again dobara dubara phir fir se suno sunao दोबारा दुबारा फिर से सुनाओ रिपीट")
+_STOP = _words("stop bas band khatam finish बस बंद ख़त्म खत्म स्टॉप")
+
+KitchenIntent = Literal["yes", "no", "skip", "repeat", "stop", "other"]
+
+
+def classify_kitchen(message: str) -> KitchenIntent:
+    """A command only if the whole message is one. "अगला" is a command. "अगली बार नमक कम
+    डालेंगे" (less salt next time) is an answer for the students."""
+    tokens = tokenize(message)
+    if not tokens:
+        return "other"
+    commands: list[tuple[KitchenIntent, frozenset[str]]] = [
+        ("skip", _SKIP),
+        ("repeat", _REPEAT),
+        ("stop", _STOP),
+    ]
+    for intent, words in commands:
+        if any(t in words for t in tokens) and all(t in words | _NEUTRAL for t in tokens):
+            return intent
+    decision = classify_confirmation(message)
+    return "other" if decision == "unclear" else decision
+
+
 # --- 2. Food-safety words --------------------------------------------------
 
 _UNSAFE = _words(
